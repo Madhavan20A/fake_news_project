@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>AI News Verifier</title>
+    <!-- Modern Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --accent-color: #3b82f6;
+            --accent-glow: rgba(59, 130, 246, 0.5);
+            --text-color: #f1f5f9;
+            --success-color: #10b981;
+            --danger-color: #ef4444;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image:
+                radial-gradient(at 0% 0%, hsla(253, 16%, 7%, 1) 0, transparent 50%),
+                radial-gradient(at 50% 0%, hsla(225, 39%, 30%, 1) 0, transparent 50%),
+                radial-gradient(at 100% 0%, hsla(339, 49%, 30%, 1) 0, transparent 50%);
+            font-family: 'Outfit', sans-serif;
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Glassmorphism */
+        .glass {
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        header {
+            margin-top: 40px;
+            text-align: center;
+            animation: slideDown 0.8s ease-out;
+        }
+
+        h1 {
+            font-size: 3rem;
+            margin: 0;
+            background: linear-gradient(to right, #60a5fa, #c084fc);
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(96, 165, 250, 0.3);
+        }
+
+        .subtitle {
+            color: #94a3b8;
+            font-weight: 300;
+            letter-spacing: 1px;
+            margin-top: 10px;
+        }
+
+        .main-layout {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 30px;
+            width: 90%;
+            max-width: 1400px;
+            margin: 40px auto;
+        }
+
+        .panel {
+            flex: 1;
+            min-width: 350px;
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            height: 600px;
+        }
+
+        h2 {
+            margin-top: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #e2e8f0;
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 12px 24px;
+            font-family: inherit;
+            font-weight: 600;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-size: 0.9rem;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: white;
+            box-shadow: 0 4px 15px var(--accent-glow);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px var(--accent-glow);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4);
+        }
+
+        .btn-danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
+        }
+
+        /* Stream Feed */
+        #stream-container {
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 10px;
+        }
+
+        #stream-container::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        #stream-container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        #stream-container::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 3px;
+        }
+
+        .news-card {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-left: 4px solid transparent;
+            transition: transform 0.2s;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        .news-card:hover {
+            transform: scale(1.01);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .news-card.fake {
+            border-left-color: var(--danger-color);
+        }
+
+        .news-card.real {
+            border-left-color: var(--success-color);
+        }
+
+        .meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 0.85rem;
+            color: #94a3b8;
+        }
+
+        .badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+        }
+
+        .badge.fake {
+            background: rgba(239, 68, 68, 0.2);
+            color: #fca5a5;
+        }
+
+        .badge.real {
+            background: rgba(16, 185, 129, 0.2);
+            color: #6ee7b7;
+        }
+
+        .news-text {
+            line-height: 1.6;
+            margin: 0;
+            color: #cbd5e1;
+        }
+
+        /* Manual Check Form */
+        textarea {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid #334155;
+            border-radius: 12px;
+            color: white;
+            padding: 15px;
+            font-family: inherit;
+            resize: vertical;
+            margin-bottom: 15px;
+            transition: border-color 0.3s;
+            box-sizing: border-box;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: var(--accent-color);
+        }
+
+        #manual-result {
+            margin-top: 20px;
+            display: none;
+            text-align: center;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 12px;
+        }
+
+        .verdict-large {
+            font-size: 2rem;
+            font-weight: 700;
+            margin: 10px 0;
+        }
+
+        .prob-bar-container {
+            width: 100%;
+            height: 10px;
+            background: #334155;
+            border-radius: 5px;
+            margin-top: 15px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .prob-bar {
+            height: 100%;
+            transition: width 0.5s ease;
+        }
+
+        @keyframes slideDown {
+            from {
+                transform: translateY(-50px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div style="position: absolute; top: 20px; right: 20px;">
+            <button id="lang-toggle" class="btn-primary"
+                style="padding: 8px 16px; font-size: 0.8rem; background: rgba(59, 130, 246, 0.2); border: 1px solid var(--accent-color);"
+                onclick="toggleLanguage()">தமிழ்</button>
+        </div>
+        <h1 id="main-title">AI News Verifier</h1>
+        <div class="subtitle" id="main-subtitle">LSTM-Powered Real-Time Fake News Detection System</div>
+    </header>
+
+    <div class="main-layout">
+        <div class="panel glass" style="height: auto; margin-bottom: 20px; flex: 1 1 100%;">
+            <div style="display: flex; align-items: center; justify-content: space-around;">
+                <div style="width: 250px; height: 150px;">
+                    <canvas id="newsChart"></canvas>
+                </div>
+                <div style="text-align: center;">
+                    <div id="stats-total" style="font-size: 2rem; font-weight: 700; color: var(--accent-color);">0</div>
+                    <div id="label-total-analyzed"
+                        style="font-size: 0.8rem; color: #94a3b8; text-transform: uppercase;">Total Analyzed</div>
+                </div>
+                <div style="text-align: center;">
+                    <div id="stats-accuracy" style="font-size: 2rem; font-weight: 700; color: var(--success-color);">
+                        100%</div>
+                    <div id="label-system-health" style="font-size: 0.8rem; color: #94a3b8; text-transform: uppercase;">
+                        System Health</div>
+                </div>
+            </div>
+
+            <!-- Trending Section -->
+            <div id="trending-container"
+                style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 15px;">
+                <div
+                    style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px;">
+                    Trending Topics (Last 24h)</div>
+                <div id="trending-list" style="display: flex; gap: 15px; overflow-x: auto; padding-bottom: 5px;">
+                    <!-- Trending chips here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Stream Panel -->
+        <div class="panel glass">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 id="title-live-stream">📡 Live Intelligence Stream</h2>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <button id="btn-history" class="btn-primary"
+                        style="padding: 5px 12px; font-size: 0.7rem; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);"
+                        onclick="toggleView()">History</button>
+                    <div id="status-indicator"
+                        style="width: 10px; height: 10px; border-radius: 50%; background: #64748b; box-shadow: 0 0 10px #64748b;">
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button id="btn-start" class="btn-primary" onclick="startStream()">Start Monitoring</button>
+                <button id="btn-stop" class="btn-danger" onclick="stopStream()">Stop</button>
+            </div>
+
+            <div id="status-msg" style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 15px; font-style: italic;">
+                System Idle</div>
+
+            <div id="stream-container">
+                <!-- News cards inserted here -->
+            </div>
+        </div>
+
+        <!-- Manual Verification Panel -->
+        <div class="panel glass" style="height: auto; max-height: 600px;">
+            <h2 id="title-manual-analysis">🔍 Manual Analysis</h2>
+            <p id="manual-desc" style="color: #94a3b8; margin-bottom: 20px;">Deep scan a specific article or headline
+                for authenticity
+                metrics.</p>
+
+            <textarea id="manual-input" rows="8" placeholder="Paste news content here..."></textarea>
+            <button id="btn-analyze" class="btn-primary" style="width: 100%;" onclick="checkManual()">Analyze
+                Veracity</button>
+
+            <div id="manual-result">
+                <div id="label-confidence" style="font-size: 0.9rem; color: #94a3b8;">CONFIDENCE SCORE</div>
+                <div id="manual-verdict" class="verdict-large"></div>
+
+                <div style="display: flex; justify-content: space-between; margin-top: 20px; font-size: 0.9rem;">
+                    <span><span id="label-real">Real</span>: <span id="manual-real-conf"></span></span>
+                    <span><span id="label-fake">Fake</span>: <span id="manual-fake-conf"></span></span>
+                </div>
+                <!-- Visual Confidence Bar -->
+                <div class="prob-bar-container">
+                    <div id="manual-prob-bar" class="prob-bar"></div>
+                </div>
+
+                <!-- Keywords Display -->
+                <div id="manual-keywords" style="margin-top: 15px; display: flex; flex-wrap: wrap; gap: 8px;"></div>
+
+                <!-- Category Display -->
+                <div id="manual-category"
+                    style="margin-top: 10px; font-weight: 600; font-size: 0.8rem; color: var(--accent-color);"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        const socket = io();
+        const streamContainer = document.getElementById("stream-container");
+        const statusMsg = document.getElementById("status-msg");
+        const statusInd = document.getElementById("status-indicator");
+
+        let currentLang = 'en';
+        const translations = {
+            en: {
+                title: "AI News Verifier",
+                subtitle: "LSTM-Powered Real-Time Fake News Detection System",
+                liveTitle: "📡 Live Intelligence Stream",
+                manualTitle: "🔍 Manual Analysis",
+                manualDesc: "Deep scan a specific article or headline for authenticity metrics.",
+                startBtn: "Start Monitoring",
+                stopBtn: "Stop",
+                analyzeBtn: "Analyze Veracity",
+                confLabel: "CONFIDENCE SCORE",
+                real: "Real",
+                fake: "Fake",
+                totalAnalyzed: "Total Analyzed",
+                systemHealth: "System Health",
+                idle: "System Idle",
+                connected: "System Connected. Ready to stream.",
+                langBtn: "தமிழ்",
+                trendingLabel: "Trending Topics (Last 24h)",
+                historyBtn: "View History"
+            },
+            ta: {
+                title: "AI செய்தி சரிபார்ப்பு",
+                subtitle: "LSTM-மூலம் இயங்கும் நேரடி செய்தி கண்டறிதல்",
+                liveTitle: "📡 நேரடி செய்தி ஓட்டம்",
+                manualTitle: "🔍 கைமுறை ஆய்வு",
+                manualDesc: "குறிப்பிட்ட செய்தி அல்லது தலைப்பை நம்பகத்தன்மைக்காக ஸ்கேன் செய்யுங்கள்.",
+                startBtn: "கண்காணிப்பைத் தொடங்கு",
+                stopBtn: "நிறுத்து",
+                analyzeBtn: "உண்மையை ஆராய்",
+                confLabel: "நம்பிக்கை மதிப்பெண்",
+                real: "உண்மை",
+                fake: "போலி",
+                totalAnalyzed: "மொத்தம் ஆய்வு செய்யப்பட்டது",
+                systemHealth: "கணினி நிலை",
+                idle: "கணினி தயார் நிலையில் உள்ளது",
+                connected: "கணினி இணைக்கப்பட்டது. தயார்.",
+                langBtn: "English",
+                trendingLabel: "பிரபலமான தலைப்புகள்",
+                historyBtn: "வரலாற்றைக் காண்க"
+            }
+        };
+
+        function toggleLanguage() {
+            currentLang = currentLang === 'en' ? 'ta' : 'en';
+            const t = translations[currentLang];
+
+            document.getElementById("main-title").innerText = t.title;
+            document.getElementById("main-subtitle").innerText = t.subtitle;
+            document.getElementById("title-live-stream").innerText = t.liveTitle;
+            document.getElementById("title-manual-analysis").innerText = t.manualTitle;
+            document.getElementById("manual-desc").innerText = t.manualDesc;
+            document.getElementById("btn-start").innerText = t.startBtn;
+            document.getElementById("btn-stop").innerText = t.stopBtn;
+            document.getElementById("btn-analyze").innerText = t.analyzeBtn;
+            document.getElementById("label-confidence").innerText = t.confLabel;
+            document.getElementById("label-real").innerText = t.real;
+            document.getElementById("label-fake").innerText = t.fake;
+            document.getElementById("label-total-analyzed").innerText = t.totalAnalyzed;
+            document.getElementById("label-system-health").innerText = t.systemHealth;
+            document.getElementById("lang-toggle").innerText = t.langBtn;
+
+            if (statusMsg.innerText.includes("Connected") || statusMsg.innerText.includes("இணைக்கப்பட்டது")) {
+                statusMsg.innerText = t.connected;
+            } else {
+                statusMsg.innerText = t.idle;
+            }
+        }
+
+        // --- Analytics Chart Logic ---
+        let realCount = 0;
+        let fakeCount = 0;
+        const ctx = document.getElementById('newsChart').getContext('2d');
+        const newsChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Real', 'Fake'],
+                datasets: [{
+                    data: [0, 0],
+                    backgroundColor: ['#10b981', '#ef4444'],
+                    borderWidth: 0,
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                cutout: '70%'
+            }
+        });
+
+        function updateStats(verdict) {
+            if (verdict.includes("REAL")) realCount++;
+            else fakeCount++;
+
+            const total = realCount + fakeCount;
+            document.getElementById("stats-total").innerText = total;
+
+            newsChart.data.datasets[0].data = [realCount, fakeCount];
+            newsChart.update();
+        }
+
+        // --- SocketIO Stream Logic ---
+        socket.on('connect', () => {
+            statusMsg.innerText = translations[currentLang].connected;
+            statusInd.style.background = "#10b981"; // Green
+            statusInd.style.boxShadow = "0 0 10px #10b981";
+        });
+
+        socket.on('status', (data) => {
+            statusMsg.innerText = data.msg;
+        });
+
+        socket.on('news_update', (data) => {
+            updateStats(data.verdict);
+
+            const div = document.createElement("div");
+            const lowerVerdict = data.verdict.toLowerCase();
+            const displayVerdict = currentLang === 'ta' ?
+                (lowerVerdict.includes("fake") ? "போலி" : "உண்மை") : data.verdict;
+
+            div.className = `news-card ${lowerVerdict.includes("fake") ? "fake" : "real"}`;
+
+            const keywordsHtml = data.keywords ? data.keywords.map(kw =>
+                `<span style="font-size: 0.7rem; background: rgba(255,255,255,0.1); padding: 2px 6px; border-radius: 4px;">#${kw}</span>`
+            ).join(' ') : '';
+
+            const categoryLabel = data.category || "General";
+
+            div.innerHTML = `
+                <div class="meta">
+                    <span class="timestamp">${data.timestamp} <span style="color: var(--accent-color); font-weight: 600;">[${categoryLabel}]</span></span>
+                    <span class="badge ${lowerVerdict.includes("fake") ? "fake" : "real"}">${displayVerdict} (${data.fake_conf === "0.00" ? data.real_conf : data.fake_conf}%)</span>
+                </div>
+                <p class="news-text">${data.text}</p>
+                <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center;">
+                    <div style="opacity: 0.7;">${keywordsHtml}</div>
+                    <div class="voting-controls" style="display: flex; gap: 10px;">
+                        <button onclick="sendVote(${data.id || 0}, 'trust')" style="padding: 4px 8px; font-size: 0.7rem; background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid #10b981;">👍 Trust</button>
+                        <button onclick="sendVote(${data.id || 0}, 'report')" style="padding: 4px 8px; font-size: 0.7rem; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid #ef4444;">🚩 Report</button>
+                    </div>
+                </div>
+            `;
+
+            streamContainer.insertBefore(div, streamContainer.firstChild);
+
+            if (streamContainer.children.length > 50) {
+                streamContainer.lastChild.remove();
+            }
+        });
+
+        function startStream() { socket.emit('start_stream'); }
+        function stopStream() { socket.emit('stop_stream'); }
+
+        // --- Manual Check Logic ---
+        async function checkManual() {
+            const text = document.getElementById("manual-input").value;
+            if (!text.trim()) return;
+
+            const resultBox = document.getElementById("manual-result");
+            const verdictEl = document.getElementById("manual-verdict");
+            const probBar = document.getElementById("manual-prob-bar");
+
+            resultBox.style.display = "block";
+            verdictEl.innerText = currentLang === 'ta' ? "ஆய்வு செய்யப்படுகிறது..." : "Scanning...";
+            verdictEl.style.color = "#94a3b8";
+            probBar.style.width = "0%";
+
+            const formData = new FormData();
+            formData.append("news_text", text);
+
+            try {
+                const res = await fetch("/predict", {
+                    method: "POST",
+                    body: formData
+                });
+                const data = await res.json();
+
+                const isFake = data.verdict.includes("FAKE");
+                const color = isFake ? "#ef4444" : "#10b981";
+                const prob = isFake ? parseFloat(data.fake_conf) : parseFloat(data.real_conf);
+
+                updateStats(data.verdict);
+
+                let displayVerdict = data.verdict;
+                if (currentLang === 'ta') {
+                    displayVerdict = isFake ? "போலி செய்தி ❌" : "உண்மையான செய்தி ✅";
+                }
+
+                verdictEl.innerHTML = displayVerdict;
+                verdictEl.style.color = color;
+
+                document.getElementById("manual-fake-conf").innerText = data.fake_conf;
+                document.getElementById("manual-real-conf").innerText = data.real_conf;
+
+                document.getElementById("manual-category").innerText = "Category: " + data.category;
+
+                probBar.style.background = color;
+                probBar.style.width = prob + "%";
+
+                const kwContainer = document.getElementById("manual-keywords");
+                kwContainer.innerHTML = data.keywords.map(kw =>
+                    `<span style="font-size: 0.75rem; background: ${color}22; color: ${color}; border: 1px solid ${color}44; padding: 3px 8px; border-radius: 4px;">${kw}</span>`
+                ).join('');
+
+            } catch (err) {
+                verdictEl.innerText = "Error";
+                console.error(err);
+            }
+        }
+
+        async function sendVote(newsId, type) {
+            try {
+                const res = await fetch("/vote", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ id: newsId, type: type })
+                });
+                if (res.ok) {
+                    alert("Vote registered! Thanks for your feedback.");
+                }
+            } catch (err) {
+                console.error("Voting failed:", err);
+            }
+        }
+
+        async function updateTrending() {
+            try {
+                const res = await fetch("/trending");
+                if (!res.ok) return;
+                const data = await res.json();
+                const list = document.getElementById("trending-list");
+                list.innerHTML = data.map(item => `
+                    <div style="background: rgba(255,255,255,0.05); padding: 8px 15px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1); white-space: nowrap;">
+                        <span style="color: #94a3b8; font-size: 0.7rem;">${item.category}</span>
+                        <div style="font-weight: 600; font-size: 0.85rem;">
+                            ${item.total} total <span style="color: #ef4444; margin-left: 5px;">${item.fake} fake</span>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                console.error("Trending fetch failed:", err);
+            }
+        }
+
+        let isHistoryView = false;
+        async function toggleView() {
+            isHistoryView = !isHistoryView;
+            const btn = document.getElementById("btn-history");
+            btn.innerText = isHistoryView ? "Back to Feed" : "History";
+
+            if (isHistoryView) {
+                const res = await fetch("/history");
+                const data = await res.json();
+                streamContainer.innerHTML = "";
+                data.forEach(item => {
+                    const div = document.createElement("div");
+                    const lowerVerdict = item.verdict.toLowerCase();
+                    div.className = `news-card ${lowerVerdict.includes("fake") ? "fake" : "real"}`;
+                    div.innerHTML = `
+                        <div class="meta">
+                            <span class="timestamp">${item.timestamp} <span style="color: var(--accent-color);">[${item.category}]</span></span>
+                            <span class="badge ${lowerVerdict.includes("fake") ? "fake" : "real"}">${item.verdict}</span>
+                        </div>
+                        <p class="news-text">${item.text}</p>
+                        <div style="margin-top: 10px; display: flex; justify-content: space-between;">
+                             <div style="font-size: 0.7rem; opacity: 0.6;">History Entry #${item.id} | 👍 ${item.trust} | 🚩 ${item.report}</div>
+                        </div>
+                    `;
+                    streamContainer.appendChild(div);
+                });
+            } else {
+                streamContainer.innerHTML = "<p style='color: #94a3b8; text-align: center; margin-top: 20px;'>Feed reset. Start monitoring to see live news.</p>";
+            }
+        }
+
+        // Auto-update tre
+        // nding every 30 seconds
+        setInterval(updateTrending, 30000);
+        updateTrending();
+    </script>
+</body>
+
+</html>

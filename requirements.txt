@@ -1,0 +1,11 @@
+flask
+flask-socketio
+eventlet
+tensorflow
+pandas
+numpy
+scikit-learn
+nltk
+matplotlib
+seaborn
+requests
